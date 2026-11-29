@@ -471,6 +471,25 @@ const LOCAL_PLACE_ALIASES: Array<[RegExp, string]> = [
   // No open-ended translation: this is one school's official name, expanded.
   [/(?<![\p{L}\p{N}])(?:економско(?:то)?|ekonomsko(?:to)?)(?:\s+(?:училиште|училиштето|сколо|школо|uciliste|ucilisteto|skolo|shkolo|school))?(?![\p{L}\p{N}])/iu,
     'СЕПУГС'],
+  // THE CLIENT'S OWN SPELLING OF TWO PLACES THAT MUST NEVER MISS (the [06:58]
+  // field capture «SAKAM DA KUPAM STAN KAJ BEVERI HILS» / «NUNJAKOVEC»). Both
+  // halves were misspelled, and the fuzzy reader refused the first one for the
+  // right reason: its slip budget requires the FIRST letter to agree, so a
+  // keyboard slip at position one is treated as a different name. That rule is
+  // correct for open-ended matching and is not touched here — a first-letter
+  // slip is exactly where two real names collide. What is wrong is that these
+  // two places have a KNOWN, bounded spelling: Skopjani write „Беверли Хилс“
+  // as „beveri/beverli hils“ and „Буњаковец“ as „nunjakovec“ (n/b are adjacent
+  // on the Macedonian layout). An alias entry is the vouched-for bridge, not a
+  // looser guess: it is bounded, it names one official row, and it cannot
+  // re-anchor a search on an unrelated place the way a generalised slip rule
+  // would. Add the spelling when a field capture proves it — never a rule.
+  [/(?<![\p{L}\p{N}])nunjakovec(?:ot|ta|to)?(?![\p{L}\p{N}])/iu, 'Буњаковец'],
+  [/(?<![\p{L}\p{N}])нуњаковец(?:от|та|то)?(?![\p{L}\p{N}])/iu, 'Буњаковец'],
+  // ONE «l» OR TWO: the capture read «BEVERI HILS» (a letter dropped from both
+  // words), while the city also writes «beverly hills». Both are the same
+  // quarter, so the stem carries the single-l form and accepts the doubled one.
+  [/(?<![\p{L}\p{N}])bever(?:i|li|ly)[\s\-]*hil{1,2}s?(?![\p{L}\p{N}])/iu, 'Беверли Хилс'],
 ];
 
 /** SECOND NAMES FOR THE SAME ALIAS TARGET, tried only when the canonical row is
@@ -483,6 +502,10 @@ const LOCAL_PLACE_ALIASES: Array<[RegExp, string]> = [
  *  the place it serves; taking one was the [23:34] capture). */
 const LOCAL_PLACE_ALIAS_FALLBACKS: Record<string, string[]> = {
   'ГОБ 8-ми Септември': ['Болница 8ми Септември'],
+  // The live map files the hill quarter under its own official name; an older
+  // snapshot carries only the Cyrillic form, so the alias target falls back to
+  // it rather than failing the lookup outright.
+  'Беверли Хилс': ['Беверли'],
 };
 
 /** The map's OFFICIAL name for a colloquial one the client used, when the
