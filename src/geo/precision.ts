@@ -172,42 +172,39 @@ export function isCoordinatePinUrl(url: string): boolean {
     || /\/maps\/@-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/i.test(url);
 }
 
-// Landmark link — CARD FIRST, PIN SECOND (the owner's rule, 2026-11-25).
+// Landmark link — ONE LOCATION, ONE LINK (the 2026-12-04 TUI capture).
 //
-// The [23:50] decision made the coordinate pin primary because a place CARD on
-// its own answers «which place?» but not «where?». The [12:27] field answer then
-// shipped «во близина на Kindergarten …» + a bare `?q=41.99727,21.41594` — and
-// the owner's verdict on it is the other half of the same coin: a pin with no
-// card names NOTHING (a dropped pin in a courtyard is not the kindergarten).
-// Neither form alone is an answer, so both are emitted when the map can give
-// them, each on its own line (each fits the console's ~50-char cut):
-//   1. the place CARD — a canonical `/maps/place/…` URL from the map/capture
-//      script, else Google's `?cid=<decimal>` deep-link from the POI's place_id;
-//   2. the coordinate PIN — the exact point, for «where do I walk?».
-// A landmark with no card identity keeps the pin alone (never a name search:
-// percent-encoded Cyrillic names get cut and open a country-wide result list).
+// The 2026-11-25 rule emitted the place CARD and then the coordinate PIN
+// because neither alone answers both halves of the question. The [17:31] TUI
+// chat then showed the client TWO locations for ONE place: the `?cid=` card
+// unfurled with no pin, the `?q=` link dropped a pin with no card, and the
+// message carried both. The owner's directive: it must be ONE location with a
+// card and a pin. The reply TEXT always carries the place name (the card
+// line: «во близина на Астера Апартманска Хотел»), so:
+//   1. a canonical `/maps/place/…` URL already contains the place identity,
+//      its coordinates and the map pin — emit it ALONE;
+//   2. otherwise the coordinate PIN is the one link — it drops the marker on
+//      the exact point, and the sentence above it names the place;
+//   3. the place CARD (`?cid=`) is the fallback ONLY when the map has no point
+//      to pin — a card with no pin still beats a sentence with no reference.
+// Never two links: a second URL is a second location to the client's eye.
 // Never tinyurl (third-party shortener — the agency refuses it), never
 // `?api=1&query=`, never a bare @-view.
 export function landmarkLink(name: string, placeId: string | null, lat: number, lon: number, placeUrl?: string): string {
   void name; // the name lives in the reply text, never in the URL
-  const lines: string[] = [];
-  // 1. THE CARD. A stored ORIGINAL Google URL (canonical place URL captured by
-  //    scripts/capture-place-urls.ts) is emitted verbatim — but only when it
-  //    really is a card: a stored `?q=lat,lon` is just the pin in another coat,
-  //    and the cid is the shorter, exact place identity.
   const curated = allowedLandmarkUrl(placeUrl);
-  if (curated && !isCoordinatePinUrl(curated)) lines.push(curated);
-  if (lines.length === 0 && placeId) {
+  // 1. THE CARD THAT ALREADY HAS A PIN: a canonical place URL carries its own
+  //    identity, coordinates and map marker. A stored `?q=lat,lon` is just the
+  //    pin in another coat, so it is not a card.
+  if (curated && !isCoordinatePinUrl(curated)) return curated;
+  // 2. THE PIN: one link, the exact point; the reply text names the place.
+  if (Number.isFinite(lat) && Number.isFinite(lon)) return fullCoordsLink(lat, lon);
+  // 3. NO POINT: the stored link (if any) is the only reference; else the
+  //    exact place card from the POI's Google identity.
+  if (curated) return curated;
+  if (placeId) {
     const cid = cidLink(placeId);
-    if (cid) lines.push(cid);
+    if (cid) return cid;
   }
-  // 2. THE PIN, when the map has a usable point.
-  if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    lines.push(`https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`);
-  } else if (lines.length === 0 && curated) {
-    // No point at all → the stored link as-is (allowed form), so a client still
-    // gets something rather than a sentence with no reference.
-    lines.push(curated);
-  }
-  return lines.join('\n');
+  return '';
 }
