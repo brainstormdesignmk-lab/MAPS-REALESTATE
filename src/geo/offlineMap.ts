@@ -1406,21 +1406,49 @@ export function editWithinOne(a: string, b: string): boolean {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
+/** ONE CYRILLIC PALATAL IS ONE LETTER, NOT TWO.
+ *
+ *  «њ» transliterates to the DIGRAPH `nj`, «љ» to `lj`, «џ» to `dž` — so the
+ *  moment a word goes through the Latin fold, the client's single substituted
+ *  letter costs TWO edits. The [13:31] capture is exactly that: «ЗЊЛЕНО» for
+ *  «Зелено» is `е`→`њ`, ONE slip in the script the client typed, and it becomes
+ *  «znjleno» against «zeleno» — seven letters against six, two edits — which the
+ *  one-slip budget rightly refused (the phrase missed, the pair anchored on the
+ *  hospital alone, and ЕБ 51 sat outside the radius). The budget stays one slip;
+ *  the SCALE was wrong, so the digraph is folded back to a single letter BEFORE
+ *  the distance is measured. Both words fold, so a real «nj» spelling on either
+ *  side compares fairly, and folding the same way cannot make two different
+ *  names equal that were not already one slip apart. */
+function foldPalatalDigraphs(w: string): string {
+  return w
+    .replace(/([nl]|d)ž/g, '$1')
+    .replace(/([nlkgd])j/g, '$1')
+    .replace(/đ/g, 'd');
+}
+
 /** Are two words the SAME WORD up to one typo? Compared on the RAW words
  *  (transliterated, lowercased) — NOT on the sound key: the key is deliberately
  *  compressed, so one edit there is often a different word altogether
  *  («Пелитер» vs «Култура» share a skeleton shape, «Пелитер» vs «Пелистер» share
  *  almost every letter). The budget only opens on words of five letters or more,
  *  and the FIRST LETTER must agree — a slip at the start of a name is how a
- *  completely different place is reached. */
+ *  completely different place is reached. A PALATAL'S DIGRAPH IS FOLDED FIRST
+ *  (see above), so the budget counts letters the client actually typed. */
 export function wordsAlmostEqual(a: string, b: string): boolean {
-  const na = toLatin(String(a ?? '')).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const nb = toLatin(String(b ?? '')).toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  if (na.length < 5 || nb.length < 5) return false;
-  if (na[0] !== nb[0]) return false;
-  return editWithinOne(na, nb);
+  const ra = toLatin(String(a ?? '')).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const rb = toLatin(String(b ?? '')).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!ra || !rb) return false;
+  if (ra === rb) return true;
+  const within = (na: string, nb: string): boolean => {
+    if (na === nb) return true;
+    if (na.length < 5 || nb.length < 5) return false;
+    if (na[0] !== nb[0]) return false;
+    return editWithinOne(na, nb);
+  };
+  if (within(ra, rb)) return true;
+  // …and once more with each palatal counted as the SINGLE letter it is.
+  const fa = foldPalatalDigraphs(ra), fb = foldPalatalDigraphs(rb);
+  return fa !== ra || fb !== rb ? within(fa, fb) : false;
 }
 
 /** Canonical key of a raw word (any script) — the single entry point callers
