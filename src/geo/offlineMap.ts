@@ -2703,6 +2703,22 @@ export class OfflineMapStore {
     return nearestAreaLabel(rows, lat, lon, maxM);
   }
 
+  /** EVERY ADDRESS ROW ON ONE STREET, keyed by streetKey (both scripts and
+   *  the ул./бул. prefixes fold to the same key). This is the street's EXTENT:
+   *  the area answer's consensus samples these rows instead of a centroid,
+   *  because a long street can cross a quarter and its midpoint is not its
+   *  geography. Empty when the map does not know the street. */
+  addressRowsForStreet(street: string): Array<{ street: string; housenumber: string; lat: number; lon: number }> {
+    if (!this.db) return [];
+    const key = streetKey(street);
+    if (!key) return [];
+    try {
+      return this.db.prepare(
+        'SELECT street, housenumber, lat, lon FROM addresses WHERE key = ? ORDER BY housenumber'
+      ).all(key) as Array<{ street: string; housenumber: string; lat: number; lon: number }>;
+    } catch { return []; }
+  }
+
   /** Fuzzy POI name search — LIKE %name% against the pois table, sorted by
    *  real haversine distance from center. Returns candidates within 900m. */
   findPoisLike(name: string, center: Center): Array<{ name: string; lat: number; lon: number; dist: number; place_url?: string; place_id?: string }> {
